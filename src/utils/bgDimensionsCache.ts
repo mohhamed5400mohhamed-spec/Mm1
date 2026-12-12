@@ -22,18 +22,31 @@ function hydrateCacheOnce(): void {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      const compacted = compactBgDimensionsEntries(
-        Object.entries(parsed).map(([k, v]) => [k, Number(v)] as [string, number]),
-        MAX_CACHED_ENTRIES,
-        BG_ASPECT_MAX_BYTES
-      );
-      for (const [key, val] of Object.entries(compacted)) {
-        memoryCache.set(key, val);
-      }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+    const rawEntries = Object.entries(parsed);
+    const compacted = compactBgDimensionsEntries(
+      rawEntries.map(([k, v]) => [k, Number(v)] as [string, number]),
+      MAX_CACHED_ENTRIES,
+      BG_ASPECT_MAX_BYTES
+    );
+    const compactedCount = Object.keys(compacted).length;
+    if (compactedCount === 0) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+    for (const [key, val] of Object.entries(compacted)) {
+      memoryCache.set(key, val);
+    }
+    if (rawEntries.length > compactedCount || raw.length > BG_ASPECT_MAX_BYTES) {
+      schedulePersist();
     }
   } catch {
-    // Ignore storage read errors
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {}
   }
 }
 
@@ -53,7 +66,11 @@ function schedulePersist(): void {
         MAX_CACHED_ENTRIES,
         BG_ASPECT_MAX_BYTES
       );
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+      if (Object.keys(obj).length === 0) {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+      }
     } catch {
       // Ignore storage quota errors
     }

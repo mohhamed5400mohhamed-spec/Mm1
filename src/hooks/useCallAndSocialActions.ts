@@ -18,7 +18,7 @@ import {
 } from '../utils/connectionKeepAlive';
 import type { UploadImagePurpose } from '../utils/mediaCompressor';
 import { isVideoMediaUrl, MAX_MEDIA_UPLOAD_BYTES, MAX_MEDIA_UPLOAD_MB } from '../utils/mediaUrl';
-import { APP_LOCAL_KEYS, writeMigratedStorage } from '../utils/storageKeys';
+import { APP_LOCAL_KEYS, removeMigratedStorage, writeMigratedStorage } from '../utils/storageKeys';
 import {
   compactStringListForStorage,
   IGNORED_USERS_LOCAL_CAP,
@@ -209,11 +209,12 @@ export function useCallAndSocialActions(params: CallAndSocialActionsParams) {
     const next = exists ? prev.filter((u) => u.toLowerCase().trim() !== target) : [...prev, target];
     ignoredUsersListRef.current = next;
     setIgnoredUsers(next);
-    writeMigratedStorage(
-      'local',
-      APP_LOCAL_KEYS.IGNORED_USERS,
-      JSON.stringify(compactStringListForStorage(next, IGNORED_USERS_LOCAL_CAP, IGNORED_USERS_LOCAL_MAX_BYTES))
-    );
+    const compacted = compactStringListForStorage(next, IGNORED_USERS_LOCAL_CAP, IGNORED_USERS_LOCAL_MAX_BYTES);
+    if (compacted.length === 0) {
+      removeMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS);
+    } else {
+      writeMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS, JSON.stringify(compacted));
+    }
     socket?.emit('updateIgnoredUsers', { ignoredUsers: next });
     if (exists) {
       showToast(`تم إلغاء تجاهل [${username}] بنجاح ✔️`, 'info');

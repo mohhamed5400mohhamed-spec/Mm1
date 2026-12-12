@@ -408,7 +408,7 @@ export interface RegisterChatSocketEventsParams {
   setMicSlots: React.Dispatch<React.SetStateAction<MicSlot[]>>;
   setMicActionSlot: React.Dispatch<React.SetStateAction<{ slotNumber: number; slotUser: User | null } | null>>;
   setIgnoredUsers: React.Dispatch<React.SetStateAction<string[]>>;
-  setStarredMessages: React.Dispatch<React.SetStateAction<Array<{ id: string; username: string; text: string; time: string }>>>;
+  setStarredMessages: React.Dispatch<React.SetStateAction<Array<{ id: string; username: string; displayName?: string; text: string; time: string }>>>;
   setPmPinnedUsers: React.Dispatch<React.SetStateAction<string[]>>;
   setPmMutedUsers: React.Dispatch<React.SetStateAction<string[]>>;
   setPmArchivedUsers: React.Dispatch<React.SetStateAction<string[]>>;
@@ -2781,6 +2781,7 @@ export function registerChatSocketEvents(params: RegisterChatSocketEventsParams)
     isPendingRestoreHistoryRef.current = false;
     fetchedPmHistoryPartnersRef.current.clear();
     setUnreadPerUser({});
+    removeMigratedStorage('session', APP_SESSION_KEYS.UNREAD_PM);
     if (messageRetentionLimitsRef.current?.ephemeralRoomsMode !== false) {
       depsRef.current.dismissRoomSkeleton();
     } else {
@@ -3392,21 +3393,25 @@ export function registerChatSocketEvents(params: RegisterChatSocketEventsParams)
     }) => {
       if (Array.isArray(serverIgnored)) {
         setIgnoredUsers(serverIgnored);
-        writeMigratedStorage(
-          'local',
-          APP_LOCAL_KEYS.IGNORED_USERS,
-          JSON.stringify(
-            compactStringListForStorage(serverIgnored, IGNORED_USERS_LOCAL_CAP, IGNORED_USERS_LOCAL_MAX_BYTES)
-          )
+        const compactedIgnored = compactStringListForStorage(
+          serverIgnored,
+          IGNORED_USERS_LOCAL_CAP,
+          IGNORED_USERS_LOCAL_MAX_BYTES
         );
+        if (compactedIgnored.length === 0) {
+          removeMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS);
+        } else {
+          writeMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS, JSON.stringify(compactedIgnored));
+        }
       }
       if (Array.isArray(serverStarred)) {
         setStarredMessages(serverStarred);
-        writeMigratedStorage(
-          'local',
-          APP_LOCAL_KEYS.STARRED_MESSAGES,
-          JSON.stringify(compactStarredMessagesForStorage(serverStarred))
-        );
+        const compactedStarred = compactStarredMessagesForStorage(serverStarred);
+        if (compactedStarred.length === 0) {
+          removeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES);
+        } else {
+          writeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES, JSON.stringify(compactedStarred));
+        }
       }
       if (Array.isArray(serverFriends)) {
         setUserFriends(serverFriends);
@@ -3414,20 +3419,26 @@ export function registerChatSocketEvents(params: RegisterChatSocketEventsParams)
       if (Array.isArray(serverPmPinned)) {
         setPmPinnedUsers(serverPmPinned);
         try {
-          localStorage.setItem('ch_pm_pinned', JSON.stringify(compactStringListForStorage(serverPmPinned)));
+          const compactedPinned = compactStringListForStorage(serverPmPinned);
+          if (compactedPinned.length === 0) localStorage.removeItem('ch_pm_pinned');
+          else localStorage.setItem('ch_pm_pinned', JSON.stringify(compactedPinned));
         } catch {}
       }
       if (Array.isArray(serverPmMuted)) {
         setPmMutedUsers(serverPmMuted);
         pmMutedUsersRef.current = serverPmMuted;
         try {
-          localStorage.setItem('ch_pm_muted', JSON.stringify(compactStringListForStorage(serverPmMuted)));
+          const compactedMuted = compactStringListForStorage(serverPmMuted);
+          if (compactedMuted.length === 0) localStorage.removeItem('ch_pm_muted');
+          else localStorage.setItem('ch_pm_muted', JSON.stringify(compactedMuted));
         } catch {}
       }
       if (Array.isArray(serverPmArchived)) {
         setPmArchivedUsers(serverPmArchived);
         try {
-          localStorage.setItem('ch_pm_archived', JSON.stringify(compactStringListForStorage(serverPmArchived)));
+          const compactedArchived = compactStringListForStorage(serverPmArchived);
+          if (compactedArchived.length === 0) localStorage.removeItem('ch_pm_archived');
+          else localStorage.setItem('ch_pm_archived', JSON.stringify(compactedArchived));
         } catch {}
       }
       if (typeof serverDailyStreak === 'number') {

@@ -103,7 +103,9 @@ import {
 } from './utils/storageKeys';
 import {
   compactStarredMessagesForStorage,
-  compactStringListForStorage
+  compactStringListForStorage,
+  IGNORED_USERS_LOCAL_CAP,
+  IGNORED_USERS_LOCAL_MAX_BYTES
 } from './utils/compactLocalStorage';
 import { DEFAULT_UI_SCALE_PERCENT, computeUiScaleFactor } from './utils/uiScale';
 import {
@@ -1371,7 +1373,11 @@ export default function App() {
       if (removedCount > 0) {
         setNotificationCount((c) => Math.max(0, c - removedCount));
       }
-      writeMigratedStorage('session', APP_SESSION_KEYS.UNREAD_PM, JSON.stringify(next));
+      if (Object.keys(next).length === 0) {
+        removeMigratedStorage('session', APP_SESSION_KEYS.UNREAD_PM);
+      } else {
+        writeMigratedStorage('session', APP_SESSION_KEYS.UNREAD_PM, JSON.stringify(next));
+      }
       return next;
     });
   }, []);
@@ -1736,7 +1742,18 @@ export default function App() {
   const [ignoredUsers, setIgnoredUsers] = useState<string[]>(() => {
     try {
       const saved = readMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS);
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      const compacted = Array.isArray(parsed)
+        ? compactStringListForStorage(parsed, IGNORED_USERS_LOCAL_CAP, IGNORED_USERS_LOCAL_MAX_BYTES)
+        : [];
+      const compactJson = compacted.length > 0 ? JSON.stringify(compacted) : '';
+      if (compacted.length === 0) {
+        removeMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS);
+      } else if (compactJson !== saved) {
+        writeMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS, compactJson);
+      }
+      return compacted;
     } catch {
       return [];
     }
@@ -1863,7 +1880,8 @@ export default function App() {
       document.documentElement.dataset.qualityMode = isWeakNetwork || batterySaver ? 'weak' : 'normal';
     }
     try {
-      localStorage.setItem('ch_battery_saver', batterySaver ? '1' : '0');
+      if (batterySaver) localStorage.setItem('ch_battery_saver', '1');
+      else localStorage.removeItem('ch_battery_saver');
     } catch {}
   }, [batterySaver, isWeakNetwork]);
   const [pmUnlockedSession, setPmUnlockedSession] = useState(false);
@@ -1882,7 +1900,8 @@ export default function App() {
   useEffect(() => {
     hideTypingAndReadRef.current = hideTypingAndRead;
     try {
-      localStorage.setItem('ch_hide_typing_read', hideTypingAndRead ? '1' : '0');
+      if (hideTypingAndRead) localStorage.setItem('ch_hide_typing_read', '1');
+      else localStorage.removeItem('ch_hide_typing_read');
     } catch {}
   }, [hideTypingAndRead]);
   const {
@@ -1975,21 +1994,27 @@ export default function App() {
   const [pmSearchQuery, setPmSearchQuery] = useState('');
   const [pmPinnedUsers, setPmPinnedUsers] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem('ch_pm_pinned') || '[]');
+      const raw = localStorage.getItem('ch_pm_pinned');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? compactStringListForStorage(parsed) : [];
     } catch {
       return [];
     }
   });
   const [pmMutedUsers, setPmMutedUsers] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem('ch_pm_muted') || '[]');
+      const raw = localStorage.getItem('ch_pm_muted');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? compactStringListForStorage(parsed) : [];
     } catch {
       return [];
     }
   });
   const [pmArchivedUsers, setPmArchivedUsers] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem('ch_pm_archived') || '[]');
+      const raw = localStorage.getItem('ch_pm_archived');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? compactStringListForStorage(parsed) : [];
     } catch {
       return [];
     }
@@ -2001,19 +2026,25 @@ export default function App() {
   useEffect(() => {
     pmMutedUsersRef.current = pmMutedUsers;
     try {
-      localStorage.setItem('ch_pm_muted', JSON.stringify(compactStringListForStorage(pmMutedUsers)));
+      const compacted = compactStringListForStorage(pmMutedUsers);
+      if (compacted.length === 0) localStorage.removeItem('ch_pm_muted');
+      else localStorage.setItem('ch_pm_muted', JSON.stringify(compacted));
     } catch {}
   }, [pmMutedUsers]);
   useEffect(() => {
     pmPinnedUsersRef.current = pmPinnedUsers;
     try {
-      localStorage.setItem('ch_pm_pinned', JSON.stringify(compactStringListForStorage(pmPinnedUsers)));
+      const compacted = compactStringListForStorage(pmPinnedUsers);
+      if (compacted.length === 0) localStorage.removeItem('ch_pm_pinned');
+      else localStorage.setItem('ch_pm_pinned', JSON.stringify(compacted));
     } catch {}
   }, [pmPinnedUsers]);
   useEffect(() => {
     pmArchivedUsersRef.current = pmArchivedUsers;
     try {
-      localStorage.setItem('ch_pm_archived', JSON.stringify(compactStringListForStorage(pmArchivedUsers)));
+      const compacted = compactStringListForStorage(pmArchivedUsers);
+      if (compacted.length === 0) localStorage.removeItem('ch_pm_archived');
+      else localStorage.setItem('ch_pm_archived', JSON.stringify(compacted));
     } catch {}
   }, [pmArchivedUsers]);
 
@@ -2132,11 +2163,19 @@ export default function App() {
   );
 
   // Starred Messages (الرسائل المحفوظة في المفضلة)
-  const [starredMessages, setStarredMessages] = useState<Array<{ id: string; username: string; text: string; time: string }>>(() => {
+  const [starredMessages, setStarredMessages] = useState<Array<{ id: string; username: string; displayName?: string; text: string; time: string }>>(() => {
     try {
       const saved = readMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES);
-      const parsed = saved ? JSON.parse(saved) : [];
-      return compactStarredMessagesForStorage(Array.isArray(parsed) ? parsed : []);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      const compacted = Array.isArray(parsed) ? compactStarredMessagesForStorage(parsed) : [];
+      const compactJson = compacted.length > 0 ? JSON.stringify(compacted) : '';
+      if (compacted.length === 0) {
+        removeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES);
+      } else if (compactJson !== saved) {
+        writeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES, compactJson);
+      }
+      return compacted;
     } catch {
       return [];
     }
@@ -4920,7 +4959,15 @@ export default function App() {
     handleReportChatMessage: (msg: Message) => void;
     handleSaveEditChatMessage: (messageId: string, newText: string) => void;
     handlePinChatMessage: (messageId: string) => void;
-    toggleStarMessage: (msg: { id: string; username: string; text: string; time: string }) => void;
+    toggleStarMessage: (msg: {
+      id: string;
+      username: string;
+      displayName?: string;
+      text: string;
+      time: string;
+      mediaUrl?: string;
+      voiceNote?: unknown;
+    }) => void;
     speakMessage: (text: string) => void;
     handleDeletePrivateMessage: (messageId: string) => void;
     handleSaveEditPrivateMessage: (messageId: string, newText: string) => void;

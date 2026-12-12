@@ -154,3 +154,59 @@ test('userPrefsStorage strictly caps persisted preferences within 4.6 KB and str
     else Object.defineProperty(globalThis, 'localStorage', { value: prevLocalStorage, configurable: true, writable: true });
   }
 });
+
+test('compaction helpers preserve non-matching displayName and safely handle corrupted non-array inputs', () => {
+  const starred = compactStarredMessagesForStorage([
+    {
+      id: 'm1',
+      username: 'hassan',
+      displayName: 'حسان البرو',
+      text: '',
+      time: '06:00'
+    },
+    null,
+    'corrupted'
+  ]);
+  assert.equal(starred.length, 1);
+  assert.equal(starred[0]?.displayName, 'حسان البرو');
+
+  assert.deepEqual(compactStarredMessagesForStorage(null as unknown as unknown[]), []);
+  assert.deepEqual(compactStarredMessagesForStorage({} as unknown as unknown[]), []);
+  assert.deepEqual(compactStringListForStorage(null as unknown as unknown[]), []);
+  assert.deepEqual(compactStringListForStorage({ foo: 'bar' } as unknown as unknown[]), []);
+});
+
+test('bgDimensionsCache auto-compacts oversized legacy data on hydration and deletes invalid payloads', async () => {
+  const store = new Map<string, string>();
+  const legacyEntries: Record<string, number> = {};
+  for (let i = 0; i < 150; i++) {
+    legacyEntries[`https://res.cloudinary.com/demo/image/upload/v1/legacy_${i}.webp`] = 2.5;
+  }
+  store.set('hassan_member_bg_aspect_v1', JSON.stringify(legacyEntries));
+
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, String(v)); },
+    removeItem: (k: string) => { store.delete(k); }
+  };
+  Object.defineProperty(globalThis, 'window', { value: { localStorage: mockStorage }, configurable: true, writable: true });
+
+  try {
+    const mod = await import('../src/utils/bgDimensionsCache');
+    const latest = mod.getCachedBgAspect('https://res.cloudinary.com/demo/image/upload/v1/legacy_149.webp');
+    assert.equal(latest, 2.5);
+    const evicted = mod.getCachedBgAspect('https://res.cloudinary.com/demo/image/upload/v1/legacy_0.webp');
+    assert.equal(evicted, undefined);
+
+    // Wait past the 200ms debounce so schedulePersist compacts localStorage in-place
+    await new Promise((r) => setTimeout(r, 260));
+    const persistedRaw = store.get('hassan_member_bg_aspect_v1') || '{}';
+    const persistedParsed = JSON.parse(persistedRaw) as Record<string, number>;
+    assert.ok(Object.keys(persistedParsed).length <= BG_ASPECT_MAX_ENTRIES);
+    assert.ok(persistedRaw.length <= BG_ASPECT_MAX_BYTES);
+  } finally {
+    if (prevWindow === undefined) Reflect.deleteProperty(globalThis, 'window');
+    else Object.defineProperty(globalThis, 'window', { value: prevWindow, configurable: true, writable: true });
+  }
+});

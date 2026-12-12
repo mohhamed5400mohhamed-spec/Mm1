@@ -10,7 +10,7 @@ import {
 import { mediaSessionManager } from '../utils/mediaSessionManager';
 import { expandClientShortcuts, type ChatShortcut } from '../utils/chatShortcuts';
 import { uploadMediaWithProgress } from '../utils/connectionKeepAlive';
-import { APP_LOCAL_KEYS, writeMigratedStorage } from '../utils/storageKeys';
+import { APP_LOCAL_KEYS, removeMigratedStorage, writeMigratedStorage } from '../utils/storageKeys';
 import { compactStarredMessagesForStorage } from '../utils/compactLocalStorage';
 import type { AudioMeshManager } from '../utils/audioMesh';
 import type { LiveBroadcastAudioManager } from '../utils/liveBroadcastMedia';
@@ -68,8 +68,8 @@ export interface RoomAndMessageActionsParams {
   pruneMessagesByRoomLimit: (msgs: Message[], roomMax: number) => Message[];
   openAppConfirm: (title: string, message: string, onConfirm: () => void) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
-  starredMessages: Array<{ id: string; username: string; text: string; time: string }>;
-  setStarredMessages: React.Dispatch<React.SetStateAction<Array<{ id: string; username: string; text: string; time: string }>>>;
+  starredMessages: Array<{ id: string; username: string; displayName?: string; text: string; time: string }>;
+  setStarredMessages: React.Dispatch<React.SetStateAction<Array<{ id: string; username: string; displayName?: string; text: string; time: string }>>>;
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   setActiveDrawer: React.Dispatch<React.SetStateAction<AppDrawer>>;
   setVoiceAutoplayBlocked: React.Dispatch<React.SetStateAction<boolean>>;
@@ -180,17 +180,36 @@ export function useRoomAndMessageActions(params: RoomAndMessageActionsParams) {
     starredMessagesRef.current = starredMessages;
   }, [starredMessages]);
 
-  const toggleStarMessage = (msg: { id: string; username: string; text: string; time: string }) => {
+  const toggleStarMessage = (msg: {
+    id: string;
+    username: string;
+    displayName?: string;
+    text: string;
+    time: string;
+    mediaUrl?: string;
+    voiceNote?: unknown;
+  }) => {
     const prev = starredMessagesRef.current;
     const exists = prev.some((m) => m.id === msg.id);
-    const next = exists ? prev.filter((m) => m.id !== msg.id) : [msg, ...prev].slice(0, 100);
+    const rawText = (msg.text || '').trim();
+    const normalizedText =
+      rawText || (msg.voiceNote ? '🎙️ رسالة صوتية' : msg.mediaUrl ? '🖼️ مرفق وسائط' : '');
+    const normalizedItem = {
+      id: msg.id,
+      username: msg.username,
+      ...(msg.displayName && msg.displayName !== msg.username ? { displayName: msg.displayName } : {}),
+      text: normalizedText.slice(0, 500),
+      time: msg.time || ''
+    };
+    const next = exists ? prev.filter((m) => m.id !== msg.id) : [normalizedItem, ...prev].slice(0, 100);
     starredMessagesRef.current = next;
     setStarredMessages(next);
-    writeMigratedStorage(
-      'local',
-      APP_LOCAL_KEYS.STARRED_MESSAGES,
-      JSON.stringify(compactStarredMessagesForStorage(next))
-    );
+    const compacted = compactStarredMessagesForStorage(next);
+    if (compacted.length === 0) {
+      removeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES);
+    } else {
+      writeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES, JSON.stringify(compacted));
+    }
     socket?.emit('updateStarredMessages', { starredMessages: next });
     showToast(exists ? 'تمت إزالة الرسالة من المفضلة ✕' : 'تم حفظ الرسالة في المفضلة سحابياً ⭐', 'info');
   };
