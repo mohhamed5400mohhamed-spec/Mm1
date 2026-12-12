@@ -1,0 +1,64 @@
+{
+  "id": "/",
+  "name": "شات حسان برو - غرف المحادثات الصوتية والنصية",
+  "short_name": "حسان برو",
+  "description": "انضم إلى غرف شات حسان برو الصوتية والكتابية الفورية، تواصل مع الأصدقاء عبر المايكات والخاص والحائط والقصص والألعاب المباشرة بدون تحميل.",
+  "dir": "rtl",
+  "lang": "ar",
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0f172a",
+  "categories": ["social", "communication"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "الغرف العامة",
+      "short_name": "الغرف",
+      "description": "الدخول السريع إلى غرف الدردشة",
+      "url": "/?view=rooms",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "المحادثات الخاصة",
+      "short_name": "الخاص",
+      "description": "فتح الرسائل الخاصة فوراً",
+      "url": "/?view=pm",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "الحائط واليوميات",
+      "short_name": "الحائط",
+      "description": "متابعة منشورات الأعضاء والقصص",
+      "url": "/?view=wall",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
