@@ -7,6 +7,10 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { io as createSocketClient, type Socket } from 'socket.io-client';
+import {
+  buildDisconnectLeaveRoomMessage,
+  shouldEmitDisconnectLeaveMessage
+} from '../server/utils/disconnectLeaveMessage';
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -164,6 +168,36 @@ test('Client/SW browser-close & presence sync guards are in place', () => {
 
   const adminSecuritySrc = fs.readFileSync(path.join(root, 'src/components/admin/AdminSecurityTab.tsx'), 'utf8');
   assert.match(adminSecuritySrc, /offlineGraceSeconds\s*\?\?\s*60/);
+});
+
+test('disconnectLeaveMessage helper builds room-scoped notices and skips lobby/waiting/ghost', () => {
+  assert.equal(shouldEmitDisconnectLeaveMessage({ room: 'الغرفة العامة', waitingRoomId: '__waiting_room__' }), true);
+  assert.equal(shouldEmitDisconnectLeaveMessage({ room: 'خارج الغرف', waitingRoomId: '__waiting_room__' }), false);
+  assert.equal(shouldEmitDisconnectLeaveMessage({ room: '__waiting_room__', waitingRoomId: '__waiting_room__' }), false);
+  assert.equal(shouldEmitDisconnectLeaveMessage({ room: 'الغرفة العامة', wasWaiting: true, waitingRoomId: '__waiting_room__' }), false);
+  assert.equal(shouldEmitDisconnectLeaveMessage({ room: 'الغرفة العامة', isGhost: true, waitingRoomId: '__waiting_room__' }), false);
+
+  const netMsg = buildDisconnectLeaveRoomMessage({
+    user: { username: 'Ali', displayName: 'علي', room: 'السعودية' },
+    reason: 'offline_grace_expired',
+    time: '07:30',
+    timestamp: 1700000000000,
+    waitingRoomId: '__waiting_room__'
+  });
+  assert.ok(netMsg);
+  assert.equal(netMsg.room, 'السعودية');
+  assert.equal(netMsg.badge, 'مغادرة 🚪');
+  assert.match(netMsg.text, /غادر Ali الدردشة \(انقطع الاتصال\)/);
+
+  const closeMsg = buildDisconnectLeaveRoomMessage({
+    user: { username: 'Sara', room: 'الغرفة العامة' },
+    reason: 'browser_close',
+    time: '07:31',
+    waitingRoomId: '__waiting_room__'
+  });
+  assert.ok(closeMsg);
+  assert.equal(closeMsg.room, 'الغرفة العامة');
+  assert.match(closeMsg.text, /غادر Sara الدردشة بإغلاق المتصفح/);
 });
 
 test('Session lifecycle: offlineGraceSeconds re-arming, browser close, duplicate login & dropped-packet logout', async (t) => {
@@ -370,6 +404,12 @@ test('Session lifecycle: offlineGraceSeconds re-arming, browser close, duplicate
       assert.equal(statsDuringReload.onlineUsers, baselineOnline + 1);
 
       // Now simulate actual browser close: disconnect + /api/presence-closing -> offline immediately
+      const leaveMsgP = waitForEvent<{ room?: string; username?: string; text?: string }>(
+        adminSock,
+        'message',
+        (m) => m?.username === 'BrowserCloseTester' && Boolean(m?.text?.includes('غادر BrowserCloseTester الدردشة بإغلاق المتصفح')),
+        5000
+      );
       const leaveP = waitForEvent<{ type?: string; user?: { username?: string } }>(
         adminSock,
         'roomPresenceDelta',
@@ -395,7 +435,8 @@ test('Session lifecycle: offlineGraceSeconds re-arming, browser close, duplicate
       const finalCloseData = (await finalCloseRes.json()) as { ok?: boolean; offlineNow?: boolean; scheduledClose?: boolean };
       assert.equal(finalCloseData.ok, true);
       assert.ok(finalCloseData.offlineNow || finalCloseData.scheduledClose, 'Expected offlineNow or scheduledClose');
-      await leaveP;
+      const [leaveMsg] = await Promise.all([leaveMsgP, leaveP]);
+      assert.equal(leaveMsg.room, 'الغرفة العامة');
     });
 
     await t.test('3. Duplicate login disconnects old socket cleanly without spawning phantom grace timers that evict the new session', async () => {
@@ -487,6 +528,46 @@ test('Session lifecycle: offlineGraceSeconds re-arming, browser close, duplicate
       // Simulate client losing connection before emitting explicitLogout
       sock.disconnect();
       await leaveP;
+    });
+
+    await t.test('5. Network disconnect emits leave message ONLY in the user room and never in other rooms', async () => {
+      const otherRoomObserver = await connectAndJoin(baseUrl, {
+        username: 'SaudiObserver',
+        loginType: 'visitor',
+        deviceFingerprint: 'fp-saudi-observer',
+        room: 'السعودية'
+      });
+      socketsToClose.push(otherRoomObserver.socket);
+
+      const otherRoomReceivedLeave: Array<{ room?: string; username?: string; text?: string }> = [];
+      otherRoomObserver.socket.on('message', (m: { room?: string; username?: string; text?: string }) => {
+        if (m?.username === 'NetDropRoomOnly' && m?.text?.includes('غادر')) {
+          otherRoomReceivedLeave.push(m);
+        }
+      });
+
+      const netUser = await connectAndJoin(baseUrl, {
+        username: 'NetDropRoomOnly',
+        loginType: 'visitor',
+        deviceFingerprint: 'fp-net-drop-room-only',
+        room: 'الغرفة العامة'
+      });
+      socketsToClose.push(netUser.socket);
+
+      const roomLeaveMsgP = waitForEvent<{ room?: string; username?: string; text?: string; badge?: string }>(
+        adminSock,
+        'message',
+        (m) => m?.username === 'NetDropRoomOnly' && Boolean(m?.text?.includes('غادر NetDropRoomOnly الدردشة')),
+        16000
+      );
+
+      netUser.socket.disconnect();
+      const leaveMsg = await roomLeaveMsgP;
+      assert.equal(leaveMsg.room, 'الغرفة العامة');
+      assert.equal(leaveMsg.badge, 'مغادرة 🚪');
+      assert.equal(otherRoomReceivedLeave.length, 0, 'Leave message must NOT be sent to other rooms');
+
+      otherRoomObserver.socket.disconnect();
     });
   } finally {
     for (const s of socketsToClose) {

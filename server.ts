@@ -72,6 +72,7 @@ import {
   clampChatQualitySettings
 } from './src/utils/networkQualityEngine.ts';
 import { socketFloodGuard } from './server/security/floodGuard.ts';
+import { buildDisconnectLeaveRoomMessage } from './server/utils/disconnectLeaveMessage.ts';
 import { createBotEngine } from './bot.ts';
 import { registerBotController } from './botController.ts';
 import {
@@ -7820,6 +7821,22 @@ export function finalizeDisconnectedUserOffline(
 
   if (reason === 'browser_close') {
     logMonitorEvent('leave', `غادر ${target.username} الدردشة بإغلاق المتصفح`, target.username);
+  }
+
+  const leaveMessage = buildDisconnectLeaveRoomMessage({
+    user: target,
+    reason,
+    time: getCurrentTimeString(),
+    waitingRoomId: WAITING_ROOM_ID,
+    wasWaiting,
+    isGhost: Boolean(target.isGhost)
+  });
+  if (leaveMessage) {
+    chatHistory.push(leaveMessage);
+    publishRoomChatUpsert(leaveMessage);
+    pruneRoomChatHistory(leaveMessage.room);
+    saveHistory();
+    io.to(leaveMessage.room).emit('message', leaveMessage);
   }
 
   io.emit('userPresenceUpdated', { userId: target.id, username: target.username, state: 'offline' });
