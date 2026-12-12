@@ -11,6 +11,7 @@ import { mediaSessionManager } from '../utils/mediaSessionManager';
 import { expandClientShortcuts, type ChatShortcut } from '../utils/chatShortcuts';
 import { uploadMediaWithProgress } from '../utils/connectionKeepAlive';
 import { APP_LOCAL_KEYS, writeMigratedStorage } from '../utils/storageKeys';
+import { compactStarredMessagesForStorage } from '../utils/compactLocalStorage';
 import type { AudioMeshManager } from '../utils/audioMesh';
 import type { LiveBroadcastAudioManager } from '../utils/liveBroadcastMedia';
 import type { RoomChatComposerHandle } from '../components/RoomChatComposer';
@@ -185,7 +186,11 @@ export function useRoomAndMessageActions(params: RoomAndMessageActionsParams) {
     const next = exists ? prev.filter((m) => m.id !== msg.id) : [msg, ...prev].slice(0, 100);
     starredMessagesRef.current = next;
     setStarredMessages(next);
-    writeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES, JSON.stringify(next.slice(0, 50)));
+    writeMigratedStorage(
+      'local',
+      APP_LOCAL_KEYS.STARRED_MESSAGES,
+      JSON.stringify(compactStarredMessagesForStorage(next))
+    );
     socket?.emit('updateStarredMessages', { starredMessages: next });
     showToast(exists ? 'تمت إزالة الرسالة من المفضلة ✕' : 'تم حفظ الرسالة في المفضلة سحابياً ⭐', 'info');
   };

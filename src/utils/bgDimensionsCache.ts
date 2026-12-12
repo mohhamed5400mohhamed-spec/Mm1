@@ -1,7 +1,8 @@
 import { MEMBER_BG_PRESETS } from '../constants/membershipDesigns';
+import { BG_ASPECT_MAX_BYTES, BG_ASPECT_MAX_ENTRIES, compactBgDimensionsEntries } from './compactLocalStorage';
 
 const STORAGE_KEY = 'hassan_member_bg_aspect_v1';
-const MAX_CACHED_ENTRIES = 250;
+const MAX_CACHED_ENTRIES = BG_ASPECT_MAX_ENTRIES;
 const PRESET_ASPECT_RATIO = 600 / 180;
 
 const memoryCache = new Map<string, number>();
@@ -22,11 +23,13 @@ function hydrateCacheOnce(): void {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
-      for (const [key, val] of Object.entries(parsed)) {
-        const aspect = clampAspect(Number(val));
-        if (key && aspect !== undefined) {
-          memoryCache.set(key, aspect);
-        }
+      const compacted = compactBgDimensionsEntries(
+        Object.entries(parsed).map(([k, v]) => [k, Number(v)] as [string, number]),
+        MAX_CACHED_ENTRIES,
+        BG_ASPECT_MAX_BYTES
+      );
+      for (const [key, val] of Object.entries(compacted)) {
+        memoryCache.set(key, val);
       }
     }
   } catch {
@@ -45,10 +48,11 @@ function schedulePersist(): void {
         if (!oldestKey) break;
         memoryCache.delete(oldestKey);
       }
-      const obj: Record<string, number> = {};
-      memoryCache.forEach((v, k) => {
-        obj[k] = v;
-      });
+      const obj = compactBgDimensionsEntries(
+        memoryCache.entries(),
+        MAX_CACHED_ENTRIES,
+        BG_ASPECT_MAX_BYTES
+      );
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
     } catch {
       // Ignore storage quota errors

@@ -1,13 +1,13 @@
 // Service Worker for Chathassan Pro (شات حسان برو)
 // Strategy: Background Socket & Presence Persistence + Background/Periodic Sync + Notifications
 
-const SW_CACHE_VERSION = 'chathassan-shell-v16';
-const SW_FONT_CACHE = 'chathassan-fonts-v1';
+const SW_CACHE_VERSION = 'chathassan-shell-v17';
+const SW_FONT_CACHE = 'chathassan-fonts-v2';
 const SW_ALLOWED_CACHES = new Set([SW_CACHE_VERSION, SW_FONT_CACHE]);
 const MAX_SHELL_CACHE_ENTRIES = 8;
 const MAX_SHELL_CACHE_BYTES = 128 * 1024; // Only tiny shell/manifest/icon docs (<128 KB); let HTTP cache handle JS/CSS/media
-const MAX_FONT_CACHE_ENTRIES = 24;
-const MAX_FONT_CACHE_BYTES = 256 * 1024;
+const MAX_FONT_CACHE_ENTRIES = 8;
+const MAX_FONT_CACHE_BYTES = 128 * 1024;
 const IDB_NAME = 'chathassan_sw_db';
 const IDB_VERSION = 1;
 const IDB_STORE = 'session';
@@ -540,8 +540,11 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Locally hosted Cairo/Inter & optional decorative Arabic font stylesheets and .woff2 files
-  if (url.pathname.startsWith('/fonts/')) {
+  // Only cache core UI fonts (Cairo/Inter + fonts.css); secondary decorative fonts rely on native HTTP cache
+  const isCoreFontAsset =
+    url.pathname === '/fonts/fonts.css' ||
+    /^\/fonts\/(?:cairo|inter)-[a-z0-9_-]+\.woff2$/i.test(url.pathname);
+  if (isCoreFontAsset) {
     event.respondWith(
       caches.open(SW_FONT_CACHE).then(async (cache) => {
         const cached = await cache.match(req);

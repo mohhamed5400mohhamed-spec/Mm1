@@ -1498,9 +1498,11 @@ test('Service Worker, fonts.css, connectionKeepAlive, and clientDeltaCache enfor
   const root = process.cwd();
 
   const swSource = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
-  assert.match(swSource, /SW_CACHE_VERSION\s*=\s*'chathassan-shell-v16'/);
-  assert.match(swSource, /MAX_FONT_CACHE_ENTRIES\s*=\s*24\b/);
-  assert.match(swSource, /MAX_FONT_CACHE_BYTES\s*=\s*256\s*\*\s*1024/);
+  assert.match(swSource, /SW_CACHE_VERSION\s*=\s*'chathassan-shell-v17'/);
+  assert.match(swSource, /SW_FONT_CACHE\s*=\s*'chathassan-fonts-v2'/);
+  assert.match(swSource, /MAX_FONT_CACHE_ENTRIES\s*=\s*8\b/);
+  assert.match(swSource, /MAX_FONT_CACHE_BYTES\s*=\s*128\s*\*\s*1024/);
+  assert.match(swSource, /isCoreFontAsset/);
   assert.match(swSource, /!data\.force\s*&&\s*data\.socketConnected\s*===\s*true\s*&&\s*data\.appVisible\s*!==\s*false/);
 
   const fontsCss = fs.readFileSync(path.join(root, 'public/fonts/fonts.css'), 'utf8');

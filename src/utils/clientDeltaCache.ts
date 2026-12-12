@@ -279,7 +279,12 @@ function cleanupLegacyBloatedLocalStorage(): void {
       void window.caches.keys().then((names) =>
         Promise.all(
           names
-            .filter((name) => name === 'chathassan-media-v9' || (name.startsWith('chathassan-shell-') && name !== 'chathassan-shell-v16'))
+            .filter(
+              (name) =>
+                name === 'chathassan-media-v9' ||
+                name === 'chathassan-fonts-v1' ||
+                (name.startsWith('chathassan-shell-') && name !== 'chathassan-shell-v17')
+            )
             .map((name) => window.caches.delete(name))
         )
       ).catch(() => {});

@@ -13,6 +13,12 @@ import { getCachedVersions, readDeltaCache, saveDeltaCachePatch } from '../utils
 import { getApiBaseUrl } from '../utils/apiBase';
 import { loadUserPrefs, saveUserPrefs } from '../utils/userPrefsStorage';
 import { APP_LOCAL_KEYS, APP_SESSION_KEYS, removeMigratedStorage, writeMigratedStorage } from '../utils/storageKeys';
+import {
+  compactStarredMessagesForStorage,
+  compactStringListForStorage,
+  IGNORED_USERS_LOCAL_CAP,
+  IGNORED_USERS_LOCAL_MAX_BYTES
+} from '../utils/compactLocalStorage';
 import { DEFAULT_UI_SCALE_PERCENT, clampUiScalePercent } from '../utils/uiScale';
 import type { ChatShortcut } from '../utils/chatShortcuts';
 import { notifyPrivateMessage, notifyMention, sendBrowserNotification } from '../utils/browserNotifications';
@@ -3386,11 +3392,21 @@ export function registerChatSocketEvents(params: RegisterChatSocketEventsParams)
     }) => {
       if (Array.isArray(serverIgnored)) {
         setIgnoredUsers(serverIgnored);
-        writeMigratedStorage('local', APP_LOCAL_KEYS.IGNORED_USERS, JSON.stringify(serverIgnored));
+        writeMigratedStorage(
+          'local',
+          APP_LOCAL_KEYS.IGNORED_USERS,
+          JSON.stringify(
+            compactStringListForStorage(serverIgnored, IGNORED_USERS_LOCAL_CAP, IGNORED_USERS_LOCAL_MAX_BYTES)
+          )
+        );
       }
       if (Array.isArray(serverStarred)) {
         setStarredMessages(serverStarred);
-        writeMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES, JSON.stringify(serverStarred.slice(0, 50)));
+        writeMigratedStorage(
+          'local',
+          APP_LOCAL_KEYS.STARRED_MESSAGES,
+          JSON.stringify(compactStarredMessagesForStorage(serverStarred))
+        );
       }
       if (Array.isArray(serverFriends)) {
         setUserFriends(serverFriends);
@@ -3398,20 +3414,20 @@ export function registerChatSocketEvents(params: RegisterChatSocketEventsParams)
       if (Array.isArray(serverPmPinned)) {
         setPmPinnedUsers(serverPmPinned);
         try {
-          localStorage.setItem('ch_pm_pinned', JSON.stringify(serverPmPinned));
+          localStorage.setItem('ch_pm_pinned', JSON.stringify(compactStringListForStorage(serverPmPinned)));
         } catch {}
       }
       if (Array.isArray(serverPmMuted)) {
         setPmMutedUsers(serverPmMuted);
         pmMutedUsersRef.current = serverPmMuted;
         try {
-          localStorage.setItem('ch_pm_muted', JSON.stringify(serverPmMuted));
+          localStorage.setItem('ch_pm_muted', JSON.stringify(compactStringListForStorage(serverPmMuted)));
         } catch {}
       }
       if (Array.isArray(serverPmArchived)) {
         setPmArchivedUsers(serverPmArchived);
         try {
-          localStorage.setItem('ch_pm_archived', JSON.stringify(serverPmArchived));
+          localStorage.setItem('ch_pm_archived', JSON.stringify(compactStringListForStorage(serverPmArchived)));
         } catch {}
       }
       if (typeof serverDailyStreak === 'number') {

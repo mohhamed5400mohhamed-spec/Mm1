@@ -101,6 +101,10 @@ import {
   removeMigratedStorage,
   cleanupLegacyStorageKeysOnce
 } from './utils/storageKeys';
+import {
+  compactStarredMessagesForStorage,
+  compactStringListForStorage
+} from './utils/compactLocalStorage';
 import { DEFAULT_UI_SCALE_PERCENT, computeUiScaleFactor } from './utils/uiScale';
 import {
   setSharedEmblemsConfig,
@@ -1997,19 +2001,19 @@ export default function App() {
   useEffect(() => {
     pmMutedUsersRef.current = pmMutedUsers;
     try {
-      localStorage.setItem('ch_pm_muted', JSON.stringify(pmMutedUsers));
+      localStorage.setItem('ch_pm_muted', JSON.stringify(compactStringListForStorage(pmMutedUsers)));
     } catch {}
   }, [pmMutedUsers]);
   useEffect(() => {
     pmPinnedUsersRef.current = pmPinnedUsers;
     try {
-      localStorage.setItem('ch_pm_pinned', JSON.stringify(pmPinnedUsers));
+      localStorage.setItem('ch_pm_pinned', JSON.stringify(compactStringListForStorage(pmPinnedUsers)));
     } catch {}
   }, [pmPinnedUsers]);
   useEffect(() => {
     pmArchivedUsersRef.current = pmArchivedUsers;
     try {
-      localStorage.setItem('ch_pm_archived', JSON.stringify(pmArchivedUsers));
+      localStorage.setItem('ch_pm_archived', JSON.stringify(compactStringListForStorage(pmArchivedUsers)));
     } catch {}
   }, [pmArchivedUsers]);
 
@@ -2131,7 +2135,8 @@ export default function App() {
   const [starredMessages, setStarredMessages] = useState<Array<{ id: string; username: string; text: string; time: string }>>(() => {
     try {
       const saved = readMigratedStorage('local', APP_LOCAL_KEYS.STARRED_MESSAGES);
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return compactStarredMessagesForStorage(Array.isArray(parsed) ? parsed : []);
     } catch {
       return [];
     }
